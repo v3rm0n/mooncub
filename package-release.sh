@@ -8,8 +8,12 @@ requirement='anchor apple generic and identifier "ee.enum.mooncub" and certifica
 codesign --verify --deep --strict -R="$requirement" "$app"
 stage=$(mktemp -d "$PWD/.build/notary.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/submit.zip"
-xcrun notarytool submit "$stage/submit.zip" --wait "$@"
+if [[ -n "${NOTARY_SUBMISSION_ID:-}" ]]; then
+    xcrun notarytool wait "$NOTARY_SUBMISSION_ID" "$@"
+else
+    ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/submit.zip"
+    xcrun notarytool submit "$stage/submit.zip" --wait "$@"
+fi
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 codesign --verify --deep --strict -R="$requirement" "$app"

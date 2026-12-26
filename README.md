@@ -75,6 +75,8 @@ QT_QPA_PLATFORM=offscreen PYTHONPATH=.build/client .build/venv/bin/python -m uni
 
 The packaging script submits the signed app to Apple, staples the ticket and checks Gatekeeper before creating the final ZIP and checksum. It also accepts the `notarytool` API key options in place of a Keychain profile.
 
+If the connection drops after upload, keep the same app intact and resume with `NOTARY_SUBMISSION_ID="your-submission-id" ./package-release.sh --keychain-profile Mooncub`.
+
 After all checks pass, push the commit and publish the verified files from the same checkout.
 
 ```bash
