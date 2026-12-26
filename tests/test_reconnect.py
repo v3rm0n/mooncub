@@ -286,6 +286,21 @@ class ReconnectTests(unittest.TestCase):
         self.assertTrue(v.bridge.waitForReadyRead(2000))
         v.tick()
 
+    def test_selected_route_survives_startup_and_resets_on_disconnect(self):
+        v = self.viewer
+        self.send_bridge_output("TURN allocation ready")
+        self.assertEqual(v.canvas.route, "")
+        self.send_bridge_output("TURN allocation ready\nMooncub route: Local")
+        self.assertEqual(v.canvas.route, "Local")
+        v.last_frame = nv.time.monotonic()
+        with patch.object(v, "bridge") as bridge:
+            bridge.canReadLine.side_effect = [True, True, False]
+            bridge.readLine.side_effect = [b"Mooncub route: Relay\n", b"Mooncub route: unknown\n"]
+            v.connection_progress()
+        self.assertEqual(v.canvas.route, "Relay")
+        v.stop_stream()
+        self.assertEqual(v.canvas.route, "")
+
     def test_no_relay_skips_wait_and_tries_sd(self):
         v = self.viewer
         v.retry_count = 1

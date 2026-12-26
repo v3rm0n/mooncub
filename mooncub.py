@@ -226,6 +226,8 @@ class VideoCanvas(QWidget):
         self._delay = DelayReadout()
         self.show_frame_time = True
         self.show_delay = True
+        self.show_route = True
+        self.route = ""
         self.watchdog_offline = False
         self.temperature_text = ""
         self._placeholder = ""
@@ -413,12 +415,20 @@ class VideoCanvas(QWidget):
             src.moveCenter(QPointF(self._cx * fw, self._cy * fh))
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             painter.drawPixmap(QRectF(self.rect()), self._frame, src)
+            route = self.route if self.show_route else ""
             clock_corner = "Bottom left"
             if self.temperature_text:
-                self.draw_badge(painter, self.rect(), self.temperature_text, self.temperature_corner)
+                temperature = self.temperature_text
+                if route and self.temperature_corner == "Top left":
+                    temperature = f"{route}\n{temperature}"
+                    route = ""
+                self.draw_badge(painter, self.rect(), temperature, self.temperature_corner)
                 if self.temperature_corner.startswith("Bottom"):
                     clock_corner = "Top left"
-            self.draw_timing(painter, self.rect(), clock_corner)
+            if route and clock_corner != "Top left":
+                self.draw_badge(painter, self.rect(), route, "Top left")
+                route = ""
+            self.draw_timing(painter, self.rect(), clock_corner, route)
             return
         painter.fillRect(self.rect(), QColor("#000000"))
         if self._placeholder:
@@ -459,8 +469,10 @@ class VideoCanvas(QWidget):
         amount = f"<{DELAY_FLOOR_SECONDS:.1f}s" if delay < DELAY_FLOOR_SECONDS else f"{delay:.1f}s"
         return f"Delay {amount}", alert
 
-    def draw_timing(self, painter, bounds, corner):
+    def draw_timing(self, painter, bounds, corner, route):
         clock = self.frame_time if self.show_frame_time else ""
+        if route:
+            clock = f"{route}\n{clock}".rstrip()
         delay, delayed = self.delay_label() if self.show_delay else ("", False)
         if self.watchdog_offline:
             clock = f"{clock}\nHang alert off".lstrip()
@@ -764,6 +776,7 @@ class Viewer(QWidget):
     def update_timing_visibility(self):
         # Hiding a reading must not change frame times or disable the watchdog.
         self.canvas.show_frame_time = self.show_frame_time.isChecked()
+        self.canvas.show_route = self.show_route.isChecked()
         self.canvas.show_delay = self.show_delay.isChecked()
         self.canvas.update()
 
@@ -810,7 +823,9 @@ class Viewer(QWidget):
         self.hud = view_menu.addMenu("HUD")
         self.show_frame_time = self.hud.addAction("Time")
         self.show_delay = self.hud.addAction("Delay")
-        for action, key in ((self.show_frame_time, "show_frame_time"), (self.show_delay, "show_delay")):
+        self.show_route = self.hud.addAction("Stream route")
+        for action, key in ((self.show_frame_time, "show_frame_time"), (self.show_delay, "show_delay"),
+                            (self.show_route, "show_route")):
             action.setCheckable(True)
             action.setChecked(self.settings.value(key, True, type=bool))
             action.toggled.connect(lambda checked, key=key: self.settings.setValue(key, checked))
@@ -1187,6 +1202,15 @@ class Viewer(QWidget):
         # Only use known markers. Never display or save the raw output.
         while self.bridge.canReadLine():
             line = bytes(self.bridge.readLine())
+            if b"Mooncub route: " in line:
+                for route in ("Local", "Relay", "Direct"):
+                    if b"Mooncub route: " + route.encode() in line:
+                        self.canvas.route = route
+                        self.canvas.update()
+                        break
+                continue
+            if self.last_frame is not None:
+                continue
             if any(code in line for code in (b"SID_INVALID", b"USER_SESSION_LOSS", b"USER_SESSION_INVALID")):
                 self.stop_stream()
                 self.canvas.clear_frame("Session expired.\nRight-click to sign out, then sign in again.")
@@ -1234,15 +1258,13 @@ class Viewer(QWidget):
         self.last_tick_time = time.time()
         now = time.monotonic()
         stopped = QProcess.ProcessState.NotRunning
+        if not self.connection_progress():
+            return
         if self.last_frame is None:
-            if not self.connection_progress():
-                return
             elapsed = now - self.started
             if elapsed >= START_TIMEOUT:
                 return self.disconnected(self.timeout_reason)
             self.show_progress(elapsed)
-        else:
-            self.bridge.readAllStandardOutput()
         if self.bridge.state() == stopped:
             return self.disconnected("Camera connection closed." if self.last_frame is not None else self.timeout_reason)
         if self.decoder is None:
@@ -1324,6 +1346,7 @@ class Viewer(QWidget):
         self.retry_timer.stop()
         self.timer.stop()
         self.stale_timer.stop()
+        self.canvas.route = ""
         self.canvas.clear_frame()
         self.watchdog.disarm()
         if not reconnecting:

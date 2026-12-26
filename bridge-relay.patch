@@ -1,6 +1,7 @@
 --- a/pkg/rtsp/bridge.go
 +++ b/pkg/rtsp/bridge.go
-@@ -9,6 +9,7 @@
+@@ -9,6 +9,8 @@
++	"net"
  	"net/http"
  	"net/http/cookiejar"
  	"net/url"
@@ -8,7 +9,7 @@
  	"regexp"
  	"strings"
  	"sync"
-@@ -443,6 +444,17 @@
+@@ -443,6 +445,17 @@
  		ICEServers:         iceServers,
  		ICETransportPolicy: pion.ICETransportPolicyAll,
  		BundlePolicy:       pion.BundlePolicyMaxBundle,
@@ -26,10 +27,23 @@
  	}
  
  	// Create WebRTC API
-@@ -767,14 +779,22 @@
+@@ -767,14 +780,35 @@
  }
  
  func (wb *WebRTCBridge) createAndSendOffer() error {
++	// Report the selected route without exposing either endpoint.
++	transport := wb.peerConnection.SCTP().Transport().ICETransport()
++	transport.OnSelectedCandidatePairChange(func(pair *pion.ICECandidatePair) {
++		route := "Direct"
++		remote := net.ParseIP(pair.Remote.Address)
++		if pair.Local.Typ == pion.ICECandidateTypeRelay || pair.Remote.Typ == pion.ICECandidateTypeRelay {
++			route = "Relay"
++		} else if remote.IsPrivate() || remote.IsLinkLocalUnicast() {
++			route = "Local"
++		}
++		core.Logger.Info().Msg("Mooncub route: " + route)
++	})
++
 +	relayOnly := wb.peerConnection.GetConfiguration().ICETransportPolicy == pion.ICETransportPolicyRelay
 +	var foundRelay atomic.Bool
  	wb.peerConnection.OnICECandidate(func(candidate *pion.ICECandidate) {

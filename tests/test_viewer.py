@@ -113,7 +113,7 @@ class ViewerTests(unittest.TestCase):
         self.assertIn(v.act_full_video, commands)
         self.assertEqual(items, v.hud.actions())
         actions = {a.text(): a for a in items}
-        self.assertEqual(set(actions), {"Time", "Delay", "Temperature"})
+        self.assertEqual(set(actions), {"Time", "Delay", "Temperature", "Stream route"})
         self.assertTrue(all(a.isChecked() for a in items))
         actions["Time"].trigger()
         actions["Temperature"].trigger()
@@ -127,8 +127,37 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(w.canvas.show_frame_time)
         self.assertTrue(w.canvas.show_delay)
         self.assertTrue(w.show_temperature.isChecked())
+        self.assertTrue(w.canvas.show_route)
+        w.show_route.trigger()
+        self.assertFalse(self.new_viewer().canvas.show_route)
         w.show_delay.trigger()
         self.assertFalse(self.new_viewer().canvas.show_delay)
+
+    def test_route_shares_top_left_with_other_readings(self):
+        c = self.viewer.canvas
+        c.set_frame(nv.QPixmap(640, 360))
+        c.route = "Relay"
+        c.temperature_text = "21 °C"
+        badges = []
+        draw_badge = c.draw_badge
+
+        def capture_badge(painter, bounds, text, corner, **kwargs):
+            badges.append((text, corner))
+            draw_badge(painter, bounds, text, corner, **kwargs)
+
+        self.enterContext(patch.object(c, "draw_badge", capture_badge))
+        for size in ((160, 90), (640, 360)):
+            c.resize(*size)
+            for corner in ("Top left", "Top right", "Bottom left", "Bottom right"):
+                c.temperature_corner = corner
+                badges.clear()
+                c.grab()
+                labels = [text for text, position in badges if position == "Top left"]
+                self.assertEqual(len(labels), 1)
+                self.assertEqual(labels[0].splitlines()[0], "Relay")
+                all_text = " ".join(text for text, _ in badges)
+                self.assertIn(c.temperature_text, all_text)
+                self.assertIn(c.frame_time, all_text)
 
     def test_hidden_readings_leave_video_and_warnings_intact(self):
         v = self.viewer
