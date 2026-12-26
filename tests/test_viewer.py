@@ -288,9 +288,10 @@ class ViewerTests(unittest.TestCase):
 
     def test_decoder_preserves_non_widescreen_picture_and_timing_without_padding(self):
         v = self.viewer
-        v.last_tick_time = nv.time.time()
+        # No periodic tick runs while waitForFinished blocks the Qt event loop.
+        self.enterContext(patch.object(v, "viewer_paused", return_value=False))
         v.start_decoder(["-f", "lavfi", "-i", "color=red:size=384x288:rate=5:duration=1,setpts=PTS+60/TB"])
-        self.assertTrue(v.decoder.waitForFinished(5000))
+        self.assertTrue(v.decoder.waitForFinished(30000))
         self.assertEqual(v.decoder.exitCode(), 0)
         self.assertEqual(v.timing.index, 4)
         self.assertIsNotNone(v.canvas.frame_received)

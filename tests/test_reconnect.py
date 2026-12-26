@@ -90,6 +90,18 @@ class ReconnectTests(unittest.TestCase):
             timing.feed(b"NV 0 6300000 1/90000\n")
             self.assertIsNone(timing.received)
 
+    def wait_for_decoder_frame(self):
+        # These tests stop the periodic tick. A slow child process launch
+        # must not simulate Mac sleep before the first frame arrives.
+        v = self.viewer
+        with patch.object(v, "viewer_paused", return_value=False):
+            v.start_decoder([])
+            deadline = nv.time.monotonic() + 15
+            while v.last_frame is None and nv.time.monotonic() < deadline:
+                QTest.qWait(20)
+            self.assertIsNotNone(v.last_frame)
+        v.last_tick_time = nv.time.time()
+
     def test_late_decoder_timing_does_not_refresh_freeze_timer(self):
         v = self.viewer
         v.timer.stop()
@@ -97,12 +109,7 @@ class ReconnectTests(unittest.TestCase):
         (nv.RESOURCES / "video-decoder").write_text(
             f"#!/bin/sh\n{WRITE_FRAME}\n"
             "read go\necho 'NV 0 5400000 1/90000' >&2\nexec /bin/sleep 60\n")
-        v.start_decoder([])
-        for _ in range(150):
-            QTest.qWait(20)
-            if v.last_frame is not None:
-                break
-        self.assertIsNotNone(v.last_frame)
+        self.wait_for_decoder_frame()
         first = v.last_frame
         self.assertIsNone(v.canvas.frame_received)
         v.decoder.write(b"go\n")
@@ -183,11 +190,7 @@ class ReconnectTests(unittest.TestCase):
     def test_stalled_decoder_hides_picture_even_without_periodic_tick(self):
         v = self.viewer
         v.timer.stop()
-        v.start_decoder([])
-        for _ in range(150):
-            QTest.qWait(20)
-            if v.canvas._frame is not None:
-                break
+        self.wait_for_decoder_frame()
         self.assertIsNotNone(v.canvas._frame)
         self.assertTrue(QSignalSpy(v.stale_timer.timeout).wait(3000))
         self.assertIsNone(v.canvas._frame)
@@ -202,7 +205,7 @@ class ReconnectTests(unittest.TestCase):
         v.receive_frame(pixels)
         v.last_tick_time -= 3
         v.start_decoder([])
-        self.assertTrue(v.decoder.waitForReadyRead(2000))
+        self.assertTrue(v.decoder.waitForReadyRead(15000))
         self.assertFalse(v.buffer)
         self.assertEqual(v.last_pixels, pixels)
         v.tick()
@@ -252,11 +255,7 @@ class ReconnectTests(unittest.TestCase):
         self.assertTrue(QSignalSpy(v.retry_timer.timeout).wait(2500))
         self.assert_route(True)
         v.timer.stop()
-        v.start_decoder([])
-        for _ in range(150):
-            QTest.qWait(20)
-            if v.last_frame is not None:
-                break
+        self.wait_for_decoder_frame()
         self.assertIsNotNone(v.canvas._frame)
         self.assertEqual(v.retry_count, 0)
         v.decoder.kill()
