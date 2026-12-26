@@ -1,0 +1,78 @@
+--- a/pkg/rtsp/bridge.go
++++ b/pkg/rtsp/bridge.go
+@@ -9,6 +9,7 @@
+ 	"net/http"
+ 	"net/http/cookiejar"
+ 	"net/url"
++	"os"
+ 	"regexp"
+ 	"strings"
+ 	"sync"
+@@ -443,6 +444,17 @@
+ 		ICEServers:         iceServers,
+ 		ICETransportPolicy: pion.ICETransportPolicyAll,
+ 		BundlePolicy:       pion.BundlePolicyMaxBundle,
++	}
++	// A fresh session after a network change can still select a stale
++	// direct route. Only require a relay if the service supplied one.
++	if os.Getenv("NURSERY_VIEW_RELAY") == "1" {
++		for _, server := range webRTCConfig.P2PConfig.Ices {
++			if strings.HasPrefix(server.Urls, "turn:") || strings.HasPrefix(server.Urls, "turns:") {
++				core.Logger.Info().Msg("Requesting TURN relay")
++				conf.ICETransportPolicy = pion.ICETransportPolicyRelay
++				break
++			}
++		}
+ 	}
+ 
+ 	// Create WebRTC API
+@@ -767,14 +779,22 @@
+ }
+ 
+ func (wb *WebRTCBridge) createAndSendOffer() error {
++	relayOnly := wb.peerConnection.GetConfiguration().ICETransportPolicy == pion.ICETransportPolicyRelay
++	var foundRelay atomic.Bool
+ 	wb.peerConnection.OnICECandidate(func(candidate *pion.ICECandidate) {
+-		if candidate != nil {
+-			core.Logger.Trace().Msgf("Generated ICE candidate: %s", candidate.ToJSON().Candidate)
+-
+-			if err := wb.cameraClient.SendCandidate("a=" + candidate.ToJSON().Candidate); err != nil {
+-				core.Logger.Error().Err(err).Msg("Error sending ICE candidate")
++		if candidate == nil {
++			if relayOnly && !foundRelay.Load() {
++				core.Logger.Warn().Msg("No TURN allocation")
+ 			}
++			return
+ 		}
++		if candidate.Typ == pion.ICECandidateTypeRelay && !foundRelay.Swap(true) {
++			core.Logger.Info().Msg("TURN allocation ready")
++		}
++		core.Logger.Trace().Msgf("Generated ICE candidate: %s", candidate.ToJSON().Candidate)
++		if err := wb.cameraClient.SendCandidate("a=" + candidate.ToJSON().Candidate); err != nil {
++			core.Logger.Error().Err(err).Msg("Error sending ICE candidate")
++		}
+ 	})
+ 
+ 	// Create offer
+--- a/pkg/webrtc/api.go
++++ b/pkg/webrtc/api.go
+@@ -69,17 +69,9 @@
+ 		ipFilter = func(ip net.IP) bool {
+ 			return utils.Contains(filters.IPs, ip.String())
+ 		}
+-	} else {
+-		// try filter all Docker-like interfaces
+-		ipFilter = func(ip net.IP) bool {
+-			return !xnet.Docker.Contains(ip)
+-		}
+-		// if there are no such interfaces - disable the filter
+-		// the user will need to enable port forwarding
+-		if nets, _ := xnet.IPNets(ipFilter); len(nets) == 0 {
+-			ipFilter = nil
+-		}
+ 	}
++	// A Mac can use a 172.16/12 hotspot alongside a VPN. Let the OS
++	// route TURN sockets instead of excluding that entire address range.
+ 	s.SetIPFilter(ipFilter)
+ 
+ 	var networkTypes []webrtc.NetworkType

@@ -14,7 +14,16 @@ if [[ ! -x "$build/go/bin/go" ]]; then
     (cd "$build" && echo '8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d  go.tgz' | shasum -a 256 -c -)
     tar -xzf "$build/go.tgz" -C "$build"
 fi
-(cd "$source_dir/avent-webrtc-bridge" && GOTOOLCHAIN=local "$build/go/bin/go" build -trimpath -o "$build/bridge" .)
+# Patch a disposable copy so repeated builds leave the pinned source intact.
+(
+    stage=$(mktemp -d "$build/bridge.XXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    cp -R "$source_dir/avent-webrtc-bridge" "$stage/src"
+    patch -s -d "$stage/src" -p1 < bridge-relay.patch
+    patch -s -d "$stage/src" -p1 < bridge-timing.patch
+    cd "$stage/src"
+    GOTOOLCHAIN=local "$build/go/bin/go" build -trimpath -o "$build/bridge" .
+)
 if [[ ! -x "$build/venv/bin/python" ]]; then uv venv --managed-python --python 3.12 "$build/venv"; fi
 mkdir -p "$build/client"
 for module in api const payload redact region; do
@@ -31,12 +40,14 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset"
 cp "$iconset/icon_128x128.png" "$build/nursery-view.png"
+MACOSX_DEPLOYMENT_TARGET=11.0 swiftc -O viewer-watchdog.swift -o "$build/viewer-watchdog"
 
 "$build/venv/bin/pyinstaller" --noconfirm --windowed --onedir --name 'Nursery View' \
     --icon "$build/NurseryView.icns" --add-data "$build/nursery-view.png:assets" \
     --osx-bundle-identifier ee.local.nursery-view --workpath "$build/freeze" --specpath "$build" \
     --paths "$build/client" \
     --add-binary "$build/bridge:." --add-binary "$build/video-decoder:." \
+    --add-binary "$build/viewer-watchdog:." \
     --add-data "$source_dir/LICENSE:licenses/aventproxy" \
     --add-data "$source_dir/avent-webrtc-bridge/LICENSE:licenses/bridge" \
     --hidden-import Crypto.Cipher.PKCS1_v1_5 --hidden-import Crypto.PublicKey.RSA \

@@ -10,6 +10,28 @@ Always-on-top, frameless macOS viewer for Philips Avent Baby Monitor+ cameras (s
 brew install --cask v3rm0n/tap/nursery-view
 ```
 
+## Checking the picture
+
+The clock shows when a different picture last reached the video bridge on your Mac. **Delay** measures the time from the bridge to the viewer, including buffering and decoding. Once a second, the HUD shows the average delay of new frames received during that second. Delays below half a second appear as **Delay <0.5s**.
+
+If pictures stop changing, the reading shows the age of the last picture. The reading turns red as soon as the current delay reaches **two seconds**, even between updates. If timing is unavailable, the delay shows a dash and the clock uses the time the viewer received the picture.
+
+The camera stream lacks a reliable capture time. The picture may already be delayed when it reaches the Mac, even if the displayed delay is small. Moving the window, zooming and refreshing the temperature leave the frame time unchanged.
+
+- If video stops or the same picture repeats for **two seconds**, a red warning replaces the picture. Check on your baby directly if you're unsure.
+- A different picture restores the view. After **eight seconds** without a change, Nursery View reconnects automatically. The warning stays up if the same picture returns.
+- A separate Mac helper covers the viewer with a warning if the app stops responding for about two seconds. It receives only window coordinates and dimensions. **Hang alert off** means this helper is unavailable. After a long pause or Mac sleep, the viewer discards queued video and reconnects.
+
+An unchanging scene can trigger a warning. A delayed stream, a loop or small changes introduced by the camera can still look current. A Mac or display freeze can also prevent warnings. Use the viewer as an aid to supervision.
+
+## Switching networks
+
+When reconnecting, Nursery View tries the camera service’s cloud relay when available. If HD fails on both routes, it tries standard definition (SD) on both, then repeats. The delay between attempts increases from one second to a maximum of 30 seconds. **Reconnect** starts a fresh HD attempt immediately.
+
+The viewer shows the current connection step, video quality, elapsed time and the previous error. If your session has expired, right-click to sign out and sign in again.
+
+The camera must stay online. If you turn off Wi-Fi on your Mac, it needs another internet connection, such as Ethernet or USB tethering.
+
 ## Controls
 
 Once signed in with your Philips Avent Baby Monitor+ account, the window switches to a frameless, edge-to-edge floating video view:
@@ -20,18 +42,18 @@ Once signed in with your Philips Avent Baby Monitor+ account, the window switche
   - Double-click to toggle `200%` / `100%`
   - `+` / `-` / `0` (or `⌘+` / `⌘-` / `⌘0`)
   - Right-click → **Set Zoom Level**
-- **Pan** (when zoomed in):
-  - Click-and-drag
-  - Two-finger trackpad scroll
-  - Arrow keys
-- **Temperature** — Right-click the video or open **View → Temperature** to hide the reading, change units, or choose a corner. The camera reading refreshes every 30 seconds. A dash means no reading is available.
+- **Resize window** — Drag any edge or corner. The video fills the window without stretching. When the shapes differ, the sides or the top and bottom are cropped. The viewer remembers your window size.
+- **Show Full Video** — Right-click the video and choose **Show Full Video** to reset zoom, center the picture and fit the window to the camera's aspect ratio.
+- **Pan** — Use two-finger scrolling or the arrow keys to see cropped edges, even at `100%`. When zoomed in, you can also click and drag.
+- **HUD** — Right-click the video and open **HUD**, or use **View → HUD**. Toggle **Time**, **Delay** and **Temperature** independently. Nursery View remembers your choices. Freeze and app-hang warnings stay active even with all three readings hidden.
+- **Temperature** — Right-click the video or open **View → Temperature** to change units or choose a corner. The camera reading refreshes every 30 seconds. A dash means no reading is available.
+- **Camera Audio** — Plays through your Mac’s default sound output. Toggle **Camera Audio** from the right-click menu or **View → Camera Audio**. Audio starts enabled and Nursery View remembers your choice. Adjust the volume with your Mac’s sound controls.
 - **Move window**: Click-and-drag at `100%` zoom, or `⌘` + drag / `⌥` + drag at any zoom level.
-- **Resize window**: Drag any edge or corner (hold `Shift` on a corner to lock 16:9, or right-click → **Fit Window to 16:9**).
 - **Menu**: Right-click anywhere on the video (or use the macOS menu bar) for **Reconnect**, **Always on Top**, **Camera**, **Sign Out…**, and **Quit**.
 
 ## Build from source
 
-Requires macOS (Apple Silicon) and [uv](https://docs.astral.sh/uv/):
+Requires macOS (Apple Silicon), Xcode Command Line Tools with Swift and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 ./build.sh

@@ -1,0 +1,46 @@
+--- a/pkg/rtsp/forwarder.go
++++ b/pkg/rtsp/forwarder.go
+@@ -8,6 +8,7 @@
+ 	"io"
+ 	"net"
+ 	"os"
++	"strconv"
+ 	"strings"
+ 	"sync"
+ 	"syscall"
+@@ -15,6 +16,12 @@
+ 
+ 	"github.com/pion/rtp"
+ )
++
++// Nursery View supplies a local clock origin once per connection. Keep the
++// existing monotonic frame clock, including across source resets and RTP wrap.
++var viewerEpochMS, _ = strconv.ParseInt(os.Getenv("NURSERY_VIEW_EPOCH_MS"), 10, 64)
++
++const viewerRTPBase = 1 // FFmpeg treats rtptime=0 as unspecified.
+ 
+ // RTP transport mode (UDP or TCP)
+ type TransportMode int
+@@ -491,6 +498,9 @@
+ 	// The clock and the parameter-set cache run whether or not anyone
+ 	// watches: the first viewer still needs the SPS and PPS that came before.
+ 	packet.Timestamp = rf.videoTs.timestamp(packet.Marker, 90000)
++	if viewerEpochMS > 0 {
++		packet.Timestamp += viewerRTPBase + uint32((rf.videoTs.wallStart.UnixMilli()-viewerEpochMS)*90)
++	}
+ 	packet.SequenceNumber += rf.videoSeqOffset
+ 
+ 	nalType := rf.getNALType(packet)
+--- a/pkg/rtsp/protocol.go
++++ b/pkg/rtsp/protocol.go
+@@ -501,6 +501,10 @@
+ 		"Session":  client.session,
+ 		"Range":    "npt=0.000-",
+ 		"RTP-Info": fmt.Sprintf("url=%s;seq=1;rtptime=0", request.URL),
++	}
++	if viewerEpochMS > 0 && client.transportMode == TransportTCP {
++		// The track URL must match the video control URL in the SDP.
++		headers["RTP-Info"] = fmt.Sprintf("url=%s/video;rtptime=%d", strings.TrimRight(request.URL, "/"), viewerRTPBase)
+ 	}
+ 
+ 	sendRTSPResponse(client.conn, 200, "OK", headers, "")
