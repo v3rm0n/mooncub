@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import nursery_view as nv
+import mooncub as nv
 from PySide6.QtTest import QSignalSpy, QTest
 
 FRAME_SIZE = nv.WIDTH * nv.HEIGHT * 3
@@ -46,8 +46,8 @@ class ReconnectTests(unittest.TestCase):
     def assert_route(self, relay):
         bridge = self.viewer.bridge
         self.assertTrue(bridge.waitForStarted(2000))
-        self.assertEqual(bridge.processEnvironment().value("NURSERY_VIEW_RELAY"), str(int(relay)))
-        self.assertEqual(bridge.processEnvironment().value("NURSERY_VIEW_EPOCH_MS"),
+        self.assertEqual(bridge.processEnvironment().value("MOONCUB_RELAY"), str(int(relay)))
+        self.assertEqual(bridge.processEnvironment().value("MOONCUB_EPOCH_MS"),
                          str(self.viewer.timing.epoch_ms))
 
     def test_local_delay_follows_displayed_picture_across_skips_and_repeats(self):

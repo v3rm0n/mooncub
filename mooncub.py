@@ -22,6 +22,8 @@ from region import COUNTRY_ROUTING
 RESOURCES = Path(getattr(sys, "_MEIPASS", Path(__file__).parent / ".build"))
 WIDTH, HEIGHT = 1920, 1080
 PPM_HEADER = re.compile(rb"P6\n(\d{1,4}) (\d{1,4})\n255\n")
+APP_NAME = "Mooncub"
+# Keep the original Keychain service and QSettings identifiers across upgrades.
 SERVICE = "Nursery View"
 ACCOUNT = "Baby Monitor+ session"
 MIN_ZOOM, MAX_ZOOM = 1.0, 8.0
@@ -625,10 +627,10 @@ class VideoCanvas(QWidget):
 class Viewer(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Nursery View")
+        self.setWindowTitle(APP_NAME)
         self.always_on_top = True
         self.frameless_mode = False
-        self.settings = QSettings("ee.local", "Nursery View")
+        self.settings = QSettings("ee.local", SERVICE)
         self.always_on_top = self.settings.value("always_on_top", True, type=bool)
         self.setWindowFlags(self._flags_for(frameless=False))
         self.resize(*DEFAULT_LOGIN_SIZE)
@@ -986,7 +988,7 @@ class Viewer(QWidget):
         act_top.toggled.connect(self.set_always_on_top)
         menu.addSeparator()
         menu.addAction("Sign Out…", self.sign_out)
-        menu.addAction("Quit Nursery View", self.close)
+        menu.addAction(f"Quit {APP_NAME}", self.close)
         menu.exec(global_pos)
         menu.deleteLater()
 
@@ -1114,12 +1116,12 @@ class Viewer(QWidget):
         camera = dict(self.cameras[self.current_camera_index], camera_name="monitor")
         self.stream_url = f"rtsp://127.0.0.1:{self.port}/monitor/{self.quality}"
         config = dict(self.config, cameras=[camera], bridge_port=self.port, lan_streaming=False)
-        self.private_dir = tempfile.TemporaryDirectory(prefix="nursery-view-")
+        self.private_dir = tempfile.TemporaryDirectory(prefix="mooncub-")
         self.bridge = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         self.timing = VideoTiming()
-        env.insert("NURSERY_VIEW_EPOCH_MS", str(self.timing.epoch_ms))
-        env.insert("NURSERY_VIEW_RELAY", "1" if relay else "0")
+        env.insert("MOONCUB_EPOCH_MS", str(self.timing.epoch_ms))
+        env.insert("MOONCUB_RELAY", "1" if relay else "0")
         self.bridge.setProcessEnvironment(env)
         self.bridge.setWorkingDirectory(self.private_dir.name)
         self.bridge.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -1365,8 +1367,8 @@ class Viewer(QWidget):
 if __name__ == "__main__":
     os.umask(0o077)
     app = QApplication(sys.argv)
-    app.setApplicationName("Nursery View")
-    app.setWindowIcon(QIcon(str(Path(__file__).parent / "assets" / "nursery-view.png")))
+    app.setApplicationName(APP_NAME)
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "assets" / "mooncub.png")))
     viewer = Viewer()
     viewer.show()
     QTimer.singleShot(0, viewer.restore)

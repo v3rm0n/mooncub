@@ -32,30 +32,40 @@ done
 py="$build/venv/bin/python"
 uv pip sync --python "$py" requirements.lock
 cp "$("$py" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" "$build/video-decoder"
-iconset="$build/NurseryView.iconset"
+iconset="$build/Mooncub.iconset"
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
-    sips -Z "$size" assets/nursery-view.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
-    sips -Z "$((size * 2))" assets/nursery-view.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+    sips -Z "$size" assets/mooncub.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -Z "$((size * 2))" assets/mooncub.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$iconset"
-cp "$iconset/icon_128x128.png" "$build/nursery-view.png"
-MACOSX_DEPLOYMENT_TARGET=11.0 swiftc -O viewer-watchdog.swift -o "$build/viewer-watchdog"
+cp "$iconset/icon_128x128.png" "$build/mooncub.png"
+swiftc -target arm64-apple-macosx11.0 -O viewer-watchdog.swift -o "$build/viewer-watchdog"
 
-"$build/venv/bin/pyinstaller" --noconfirm --windowed --onedir --name 'Nursery View' \
-    --icon "$build/NurseryView.icns" --add-data "$build/nursery-view.png:assets" \
-    --osx-bundle-identifier ee.local.nursery-view --workpath "$build/freeze" --specpath "$build" \
+# Sign embedded libraries and helpers with the same identity as the app.
+set --
+if [[ -n "${SIGNING_IDENTITY:-}" ]]; then
+    set -- --codesign-identity "$SIGNING_IDENTITY"
+fi
+"$build/venv/bin/pyinstaller" --noconfirm --windowed --onedir --name 'Mooncub' \
+    --icon "$build/Mooncub.icns" --add-data "$build/mooncub.png:assets" \
+    --osx-bundle-identifier ee.enum.mooncub --workpath "$build/freeze" --specpath "$build" \
     --paths "$build/client" \
     --add-binary "$build/bridge:." --add-binary "$build/video-decoder:." \
     --add-binary "$build/viewer-watchdog:." \
     --add-data "$source_dir/LICENSE:licenses/aventproxy" \
     --add-data "$source_dir/avent-webrtc-bridge/LICENSE:licenses/bridge" \
     --hidden-import Crypto.Cipher.PKCS1_v1_5 --hidden-import Crypto.PublicKey.RSA \
-    "$PWD/nursery_view.py"
+    "$@" "$PWD/mooncub.py"
 
 # PyInstaller defaults the macOS bundle version to 0.0.0.
-version=0.2.1
-app="$PWD/dist/Nursery View.app"
+version=0.3.0
+app="$PWD/dist/Mooncub.app"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
-codesign --force --sign - "$app"
+if [[ -n "${SIGNING_IDENTITY:-}" ]]; then
+    codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$app"
+else
+    codesign --force --sign - "$app"
+fi
+codesign --verify --deep --strict "$app"

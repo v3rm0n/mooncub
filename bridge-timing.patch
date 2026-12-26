@@ -13,9 +13,9 @@
  	"github.com/pion/rtp"
  )
 +
-+// Nursery View supplies a local clock origin once per connection. Keep the
++// Mooncub supplies a local clock origin once per connection. Keep the
 +// existing monotonic frame clock, including across source resets and RTP wrap.
-+var viewerEpochMS, _ = strconv.ParseInt(os.Getenv("NURSERY_VIEW_EPOCH_MS"), 10, 64)
++var viewerEpochMS, _ = strconv.ParseInt(os.Getenv("MOONCUB_EPOCH_MS"), 10, 64)
 +
 +const viewerRTPBase = 1 // FFmpeg treats rtptime=0 as unspecified.
  

@@ -15,7 +15,7 @@
 +	}
 +	// A fresh session after a network change can still select a stale
 +	// direct route. Only require a relay if the service supplied one.
-+	if os.Getenv("NURSERY_VIEW_RELAY") == "1" {
++	if os.Getenv("MOONCUB_RELAY") == "1" {
 +		for _, server := range webRTCConfig.P2PConfig.Ices {
 +			if strings.HasPrefix(server.Urls, "turn:") || strings.HasPrefix(server.Urls, "turns:") {
 +				core.Logger.Info().Msg("Requesting TURN relay")
