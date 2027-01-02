@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-version=0.3.0
+version=0.4.0
 build="$PWD/.build"
 pin=fadd40befee787a97b4fa8991a329994d1fbb549
 source_dir="$build/aventproxy-$pin"
